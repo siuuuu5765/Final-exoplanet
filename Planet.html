@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExoPlanet Discovery Hub - TESS Data Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-white dark:bg-gray-900 text-gray-900 dark:text-white transition-colors duration-300">
+
+  <!-- Header -->
+  <header class="bg-gradient-to-r from-indigo-600 to-purple-800 text-white py-6 shadow-lg">
+    <div class="container mx-auto px-4 flex justify-between items-center">
+      <h1 class="text-3xl font-bold">ExoPlanet Discovery Hub</h1>
+      <p class="text-indigo-200">Advanced TESS Data Explorer & AI Assistant</p>
+    </div>
+  </header>
+
+  <div class="container mx-auto px-4 py-8 grid lg:grid-cols-3 gap-8">
+    
+    <!-- Left Panel -->
+    <div class="lg:col-span-2 space-y-6">
+      <!-- TIC Search -->
+      <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+        <h2 class="text-2xl font-bold mb-4 flex items-center">
+          <i class="fas fa-search text-indigo-500 mr-3"></i>
+          TIC ID Explorer
+        </h2>
+        <div class="flex gap-3">
+          <input id="ticInput" placeholder="Enter TIC ID (e.g., 270482628)" class="flex-1 px-4 py-2 border rounded-lg text-gray-900 dark:text-white dark:bg-gray-700"/>
+          <button onclick="searchTIC()" class="px-6 py-2 bg-indigo-600 text-white rounded-lg">Discover</button>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="resultsSection" class="hidden space-y-6">
+        <!-- Planet Info -->
+        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+          <h3 class="text-xl font-bold mb-4"><i class="fas fa-globe text-indigo-500 mr-2"></i>Planet Analysis</h3>
+          <p><strong>TIC ID:</strong> <span id="displayTicId">-</span></p>
+          <p><strong>Name:</strong> <span id="planetName">-</span></p>
+          <p><strong>Type:</strong> <span id="planetType">-</span></p>
+          <p><strong>Orbital Period:</strong> <span id="orbitalPeriod">-</span></p>
+          <p><strong>Radius:</strong> <span id="planetRadius">-</span></p>
+          <p><strong>Stellar Magnitude:</strong> <span id="stellarMag">-</span></p>
+        </div>
+
+        <!-- Light Curve -->
+        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+          <h3 class="text-xl font-bold mb-4"><i class="fas fa-chart-line text-indigo-500 mr-2"></i>Transit Light Curve</h3>
+          <canvas id="lightCurveChart" class="w-full h-64"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel - Chat -->
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6 flex flex-col">
+      <h3 class="text-lg font-bold mb-2"><i class="fas fa-robot text-indigo-500 mr-2"></i>ExoPlanet AI Assistant</h3>
+      <div id="chatMessages" class="flex-1 overflow-y-auto space-y-3 max-h-96 p-2 border rounded bg-gray-50 dark:bg-gray-900">
+        <div class="chat-bubble p-2 bg-indigo-50 dark:bg-indigo-900 rounded">Hello! Ask me about exoplanets 🌌</div>
+      </div>
+      <div class="mt-3 flex gap-2">
+        <input id="chatInput" placeholder="Ask about habitability..." class="flex-1 px-2 py-1 border rounded dark:bg-gray-700"/>
+        <button onclick="sendMessage()" class="px-4 py-1 bg-indigo-600 text-white rounded">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analysis Section -->
+  <div id="analysisSection" class="hidden container mx-auto px-4 py-6">
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+      <h3 class="text-xl font-bold mb-4"><i class="fas fa-microscope text-indigo-500 mr-2"></i>Scientific Analysis</h3>
+      <div class="grid md:grid-cols-2 gap-6">
+        <div>
+          <h4 class="font-semibold mb-3">Atmosphere</h4>
+          <canvas id="atmosphereChart" class="w-full h-48"></canvas>
+        </div>
+        <div>
+          <h4 class="font-semibold mb-3">Comparison</h4>
+          <canvas id="comparisonChart" class="w-full h-48"></canvas>
+        </div>
+      </div>
+      <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <p id="habitabilityText" class="p-3 rounded bg-green-100 dark:bg-green-900">Habitability pending...</p>
+        <p id="formationText" class="p-3 rounded bg-blue-100 dark:bg-blue-900">Formation pending...</p>
+        <p id="researchText" class="p-3 rounded bg-purple-100 dark:bg-purple-900">Research pending...</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPlanetData = null;
+    let lightCurveChart, atmosphereChart, comparisonChart;
+
+    function searchTIC() {
+      const ticId = document.getElementById("ticInput").value.trim();
+      if (!ticId) return alert("Enter a TIC ID!");
+      generatePlanetData(ticId);
+      showResults();
+    }
+
+    function generatePlanetData(ticId) {
+      const types = ["Super Earth", "Hot Jupiter", "Mini Neptune", "Terrestrial", "Gas Giant"];
+      const seed = parseInt(ticId) % 1000;
+
+      currentPlanetData = {
+        ticId,
+        name: `TIC ${ticId} b`,
+        type: types[seed % types.length],
+        orbitalPeriod: (1.5 + (seed % 100) / 10).toFixed(2),
+        radius: (0.8 + (seed % 50) / 20).toFixed(2),
+        stellarMag: (8.5 + (seed % 40) / 10).toFixed(1),
+      };
+
+      document.getElementById("displayTicId").textContent = ticId;
+      document.getElementById("planetName").textContent = currentPlanetData.name;
+      document.getElementById("planetType").textContent = currentPlanetData.type;
+      document.getElementById("orbitalPeriod").textContent = currentPlanetData.orbitalPeriod + " days";
+      document.getElementById("planetRadius").textContent = currentPlanetData.radius + " R⊕";
+      document.getElementById("stellarMag").textContent = currentPlanetData.stellarMag;
+
+      generateLightCurve();
+      generateAnalysis();
+    }
+
+    function generateLightCurve() {
+      const ctx = document.getElementById("lightCurveChart").getContext("2d");
+      if (lightCurveChart) lightCurveChart.destroy();
+
+      let data = [];
+      for (let i = 0; i < 100; i++) {
+        data.push({x: i, y: 1 - (i > 40 && i < 60 ? 0.005 : 0) + (Math.random() - 0.5) * 0.0005});
+      }
+
+      lightCurveChart = new Chart(ctx, {
+        type: "scatter",
+        data: { datasets: [{ label: "Flux", data, showLine: true, borderColor: "#5D5CDE", pointRadius: 0 }] },
+        options: { scales: { x: { title: { display: true, text: "Time" }}, y: { min: 0.994, max: 1.002 }}}
+      });
+    }
+
+    function generateAnalysis() {
+      const atmProfiles = {
+        "Super Earth": [30, 20, 5, 25, 10, 10],
+        "Hot Jupiter": [5, 10, 2, 50, 30, 3],
+        "Mini Neptune": [10, 15, 3, 40, 25, 7],
+        "Terrestrial": [35, 20, 8, 15, 5, 17],
+        "Gas Giant": [2, 5, 1, 60, 30, 2]
+      };
+      const atm = atmProfiles[currentPlanetData.type];
+
+      const ctxA = document.getElementById("atmosphereChart").getContext("2d");
+      if (atmosphereChart) atmosphereChart.destroy();
+      atmosphereChart = new Chart(ctxA, {
+        type: "doughnut",
+        data: { labels: ["H₂O","CO₂","CH₄","H₂","He","Other"], datasets: [{ data: atm, backgroundColor: ["#3B82F6","#EF4444","#10B981","#F59E0B","#8B5CF6","#6B7280"]}] }
+      });
+
+      const ctxC = document.getElementById("comparisonChart").getContext("2d");
+      if (comparisonChart) comparisonChart.destroy();
+      comparisonChart = new Chart(ctxC, {
+        type: "radar",
+        data: { labels: ["Size","Temperature","Atmosphere","Magnetic Field","Distance"], datasets: [{ label: "This Planet", data: [7,4,6,3,8], borderColor:"#5D5CDE", backgroundColor:"rgba(93,92,222,0.2)"}, { label:"Earth", data:[5,7,9,8,7], borderColor:"#10B981", backgroundColor:"rgba(16,185,129,0.2)"}]}
+      });
+
+      const score = Math.floor(Math.random() * 100);
+      document.getElementById("habitabilityText").textContent = `Habitability Index: ${score}/100`;
+      document.getElementById("formationText").textContent = currentPlanetData.type==="Gas Giant" ? "Likely formed by gas accretion in outer disk." : "Formed by rocky core build-up and migration.";
+      document.getElementById("researchText").textContent = score > 60 ? "Excellent candidate for JWST study." : "Moderate research interest.";
+    }
+
+    function showResults() {
+      document.getElementById("resultsSection").classList.remove("hidden");
+      document.getElementById("analysisSection").classList.remove("hidden");
+    }
+      // Exoplanet Chatbot with Explanations
+function sendMessage() {
+  const input = document.getElementById("chatInput");
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  addChatMessage("You", msg);
+  input.value = "";
+
+  setTimeout(() => {
+    const response = getPlanetAnswer(msg.toLowerCase());
+    addChatMessage("AI Assistant", response);
+  }, 600);
+}
+
+function getPlanetAnswer(message) {
+  if (!currentPlanetData) {
+    return "Please select or load a planet first by entering a TIC ID 🌌.";
+  }
+
+  // Detailed explanations
+  if (message.includes("name")) {
+    return `This planet is called **${currentPlanetData.name}**. Planets found by TESS often get names like “TOI” (TESS Object of Interest) or use their TIC ID.`;
+  }
+  if (message.includes("tic id") || message.includes("id")) {
+    return `Its TIC ID is **${currentPlanetData.ticId}**. This is the unique number that identifies the star and planet in the TESS catalog.`;
+  }
+  if (message.includes("radius")) {
+    return `The planet’s radius is **${currentPlanetData.radius} R⊕**, which means it is about **${currentPlanetData.radius} times the size of Earth**. A radius close to 1 R⊕ suggests an Earth-like size. 🌍`;
+  }
+  if (message.includes("orbit") || message.includes("period") || message.includes("year")) {
+    return `The orbital period is **${currentPlanetData.orbitalPeriod} days**. That’s how long the planet takes to go around its star once — similar to how Earth takes 365 days. ⏳`;
+  }
+  if (message.includes("magnitude") || message.includes("brightness")) {
+    return `The star has a brightness of **${currentPlanetData.stellarMag} magnitude**. A lower number means a brighter star, which makes it easier to study. ✨`;
+  }
+  if (message.includes("discovery") || message.includes("method")) {
+    return `This planet was detected using the **Transit Method**. That means astronomers measured tiny dips in starlight when the planet crossed in front of its star. 🔭`;
+  }
+  if (message.includes("habitability")) {
+    return `The habitability score is **${document.getElementById("habitabilityScore").textContent}**. This score combines the planet’s size, orbit, and type to guess if it might support liquid water and life. 🌱`;
+  }
+  if (message.includes("confidence")) {
+    return `The detection confidence is **${currentPlanetData.confidence}%**. Higher confidence means astronomers are more certain this is a real planet and not just noise. 📊`;
+  }
+  if (message.includes("snr") || message.includes("signal")) {
+    return `The signal-to-noise ratio (SNR) is **${currentPlanetData.snr}**. A higher SNR means the transit signal is clearer and easier to confirm. 📡`;
+  }
+  if (message.includes("transit depth")) {
+    return `The transit depth is **${(parseFloat(currentPlanetData.transitDepth) * 100).toFixed(2)}%**. This is how much the star’s light dims when the planet passes in front. Deeper dips usually mean bigger planets. 🌑`;
+  }
+  if (message.includes("duration") || message.includes("hours")) {
+    return `The transit duration is about **${currentPlanetData.transitDuration} hours**. That’s how long the planet blocks the star’s light each orbit. ⏱️`;
+  }
+  if (message.includes("type")) {
+    return `${currentPlanetData.name} is a **${currentPlanetData.type}**. For example, “Super Earth” means larger than Earth but smaller than Neptune, while “Hot Jupiter” means a gas giant very close to its star. 🪐`;
+  }
+
+  // General explanation help
+  if (message.includes("explain") || message.includes("help")) {
+    return `Here are some things you can ask me:
+    • Planet radius → how big it is compared to Earth  
+    • Orbital period → how long its year is  
+    • Transit depth → how much light it blocks  
+    • Confidence → how sure astronomers are it’s real  
+    • Habitability → could it support life 🌱  
+    Just ask me in simple words!`;
+  }
+
+  // Fallback
+  return `I’m analyzing **${currentPlanetData.name}**. You can ask about its radius, orbit, brightness, habitability, or discovery method. 🌌`;
+}
+
+function addChatMessage(sender, msg) {
+  const box = document.getElementById("chatMessages");
+  const div = document.createElement("div");
+  div.className = `chat-bubble p-2 rounded ${sender==="You" ? "bg-indigo-100 dark:bg-indigo-800" : "bg-gray-200 dark:bg-gray-700"}`;
+  div.innerHTML = `<strong>${sender}:</strong> ${msg}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+
+    
+  </script>
+</body>
+</html>
